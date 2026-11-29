@@ -1318,23 +1318,27 @@ $("saveBtn").onclick = async () => {
   if (oldCover) oldCover.remove();
 
   if (showPublicView) {
+    // 1. Pure CSS lock-down: hides all preview/edit pills & open-page toolbars immediately
+    const lockStyle = document.createElement('style');
+    lockStyle.textContent = `
+      .card-customize, .preview-picker, [class*="edit"], [class*="toolbar"] { display: none !important; }
+      h1, .section-head { pointer-events: none !important; }
+    `;
+    document.head.appendChild(lockStyle);
+
+    // 2. Hide text buttons ('preview', 'save copy', 'edit', 'lock') while keeping Singapore (SGT)
     const hideControls = () => {
-      document.querySelectorAll('.card-customize, .preview-picker').forEach(el => el.remove());
-      document.querySelectorAll('button, a, span').forEach(el => {
-        if (el.children.length === 0 && /edit|lock|save copy|preview/i.test(el.textContent)) {
+      document.querySelectorAll('button, a, span, div').forEach(el => {
+        if (el.children.length === 0 && /^(✎\s*)?(preview|save copy|edit.*|live date lock.*)$/i.test(el.textContent.trim())) {
           if (el.previousSibling && el.previousSibling.textContent.includes('·')) {
             el.previousSibling.textContent = el.previousSibling.textContent.replace(/·\s*$/, '');
           }
-          el.style.display = 'none';
+          el.style.setProperty('display', 'none', 'important');
         }
-      });
-      document.querySelectorAll('h1, .section-head').forEach(el => {
-        el.classList.remove('editable');
-        el.style.pointerEvents = 'none';
       });
     };
     hideControls();
-    setInterval(hideControls, 300);
+    new MutationObserver(hideControls).observe(document.body, { childList: true, subtree: true });
   }
 
   (function() {
