@@ -1318,7 +1318,6 @@ $("saveBtn").onclick = async () => {
   if (oldCover) oldCover.remove();
 
   if (showPublicView) {
-    // 1. Pure CSS lock-down: hides all preview/edit pills & open-page toolbars immediately
     const lockStyle = document.createElement('style');
     lockStyle.textContent = `
       .card-customize, .preview-picker, [class*="edit"], [class*="toolbar"] { display: none !important; }
@@ -1326,10 +1325,9 @@ $("saveBtn").onclick = async () => {
     `;
     document.head.appendChild(lockStyle);
 
-    // 2. Hide text buttons ('preview', 'save copy', 'edit', 'lock') while keeping Singapore (SGT)
     const hideControls = () => {
       document.querySelectorAll('button, a, span, div').forEach(el => {
-        if (el.children.length === 0 && /^(✎\s*)?(preview|save copy|edit.*|live date lock.*)$/i.test(el.textContent.trim())) {
+        if (el.children.length === 0 && /(preview|save copy|edit|live date lock)/i.test(el.textContent.trim())) {
           if (el.previousSibling && el.previousSibling.textContent.includes('·')) {
             el.previousSibling.textContent = el.previousSibling.textContent.replace(/·\s*$/, '');
           }
@@ -1365,6 +1363,7 @@ $("saveBtn").onclick = async () => {
     };
   })();
 </script>
+
 <script id="custom-addon-2">
   (function() {
     const DB_URL = "https://sum-up-2026-default-rtdb.asia-southeast1.firebasedatabase.app/notes.json";
