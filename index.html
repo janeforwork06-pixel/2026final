@@ -1311,7 +1311,6 @@ $("saveBtn").onclick = async () => {
 
 
 <script id="custom-addon-1">
-  const FIREBASE_URL = "https://firebasedatabase.app";
   const isEditing = location.protocol === 'file:' || location.search.includes('edit=1');
   const showPublicView = !isEditing || location.search.includes('preview=1');
 
@@ -1319,14 +1318,23 @@ $("saveBtn").onclick = async () => {
   if (oldCover) oldCover.remove();
 
   if (showPublicView) {
-    document.querySelectorAll('button, select, a, span').forEach(el => {
-      if (el.children.length === 0 && /edit|lock|singapore|save copy/i.test(el.textContent)) {
-        if (el.previousSibling && el.previousSibling.textContent.includes('·')) {
-          el.previousSibling.textContent = el.previousSibling.textContent.replace(/·\s*$/, '');
+    const hideControls = () => {
+      document.querySelectorAll('.card-customize, .preview-picker').forEach(el => el.remove());
+      document.querySelectorAll('button, a, span').forEach(el => {
+        if (el.children.length === 0 && /edit|lock|save copy|preview/i.test(el.textContent)) {
+          if (el.previousSibling && el.previousSibling.textContent.includes('·')) {
+            el.previousSibling.textContent = el.previousSibling.textContent.replace(/·\s*$/, '');
+          }
+          el.style.display = 'none';
         }
-        el.style.display = 'none';
-      }
-    });
+      });
+      document.querySelectorAll('h1, .section-head').forEach(el => {
+        el.classList.remove('editable');
+        el.style.pointerEvents = 'none';
+      });
+    };
+    hideControls();
+    setInterval(hideControls, 300);
   }
 
   (function() {
