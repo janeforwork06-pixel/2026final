@@ -1307,3 +1307,11 @@ $("saveBtn").onclick = async () => {
 
 
 </body></html>
+
+<script>
+  if (!location.search.includes('edit=1')) {
+    document.querySelectorAll('button, select').forEach(el => {
+      if (/edit|lock|singapore/i.test(el.textContent)) el.style.display = 'none';
+    });
+  }
+</script>
