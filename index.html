@@ -1424,7 +1424,7 @@ $("saveBtn").onclick = async () => {
         '<strong style="font-size:18px;">✎ anonymous notes</strong>' +
         '<button id="close-notes-btn" style="font-size:20px;background:none;border:none;cursor:pointer;color:#4a3b32;">✕</button>' +
       '</div>' +
-      '<div style="font-size:13px;opacity:.75;margin-bottom:12px;">leave a thought below — it will pin onto the board! <span style="display:block;margin-top:4px;font-size:12px;opacity:.9;">🔔 there are no notifications, so check back here later to see if anyone replied.</span> <a href="#" id="restore-notes" style="color:#4a3b32;margin-left:6px;white-space:nowrap;">↺ bring back floating notes</a></div>' +
+      '<div class="gb-intro" style="font-size:13px;opacity:.75;margin-bottom:12px;">leave a thought below — it will pin onto the board! <span style="display:block;margin-top:4px;font-size:12px;opacity:.9;">🔔 there are no notifications, so check back here later to see if anyone replied.</span> <a href="#" id="restore-notes" style="color:#4a3b32;margin-left:6px;white-space:nowrap;">↺ bring back floating notes</a></div>' +
       '<input id="note-name" placeholder="nickname (optional, defaults to anon)" maxlength="30" style="flex:none;font-size:16px;width:100%;box-sizing:border-box;padding:9px 12px;margin-bottom:8px;border:1.5px dashed #c8b8a6;border-radius:12px;background:#fdfaf2;font-family:inherit;font-size:13.5px;color:#4a3b32;outline:none;">' +
       '<label id="note-day-label" style="flex:none;font-size:12.5px;opacity:.75;margin:0 0 4px;">this note is for:</label><select id="note-day" style="flex:none;width:100%;box-sizing:border-box;padding:9px 12px;margin-bottom:8px;border:1.5px dashed #c8b8a6;border-radius:12px;background:#fdfaf2;font-family:inherit;font-size:16px;color:#4a3b32;"></select>' +
       '<textarea id="note-text" rows="5" placeholder="write something..." maxlength="1000" style="flex:none;min-height:120px;width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:10px;border:1.5px dashed #c8b8a6;border-radius:12px;background:#fdfaf2;font-family:inherit;font-size:16px;color:#4a3b32;resize:vertical;outline:none;"></textarea>' +
@@ -1438,6 +1438,7 @@ $("saveBtn").onclick = async () => {
     const dedupe = () => { [['guestbook-btn',btn],['guestbook-modal',modal],['floating-notes-layer',floatLayer]].forEach(([id,keep]) => document.querySelectorAll('#'+id).forEach(e => { if (e !== keep) e.remove(); })); };
     modal.addEventListener('click', e => { if (e.target && e.target.id === 'restore-notes') { e.preventDefault(); try { Object.keys(sessionStorage).filter(k => k.indexOf('gone:') === 0).forEach(k => sessionStorage.removeItem(k)); Object.keys(localStorage).filter(k => k.indexOf('gone:') === 0).forEach(k => localStorage.removeItem(k)); } catch (_) {} renderFloatingStickies(cachedEntries); modal.style.display = 'none'; } });
     modal.addEventListener('click', async e => {
+      if (e.target.closest && e.target.closest('[data-allnotes]')) { e.preventDefault(); openNote(null); return; }
       const a = e.target.closest && e.target.closest('[data-reply]');
       if (a) { e.preventDefault(); const f = modal.querySelector('[data-form="' + a.getAttribute('data-reply') + '"]'); if (f) f.style.display = f.style.display === 'none' ? 'block' : 'none'; return; }
       const sb = e.target.closest && e.target.closest('[data-send]');
@@ -1481,49 +1482,97 @@ $("saveBtn").onclick = async () => {
     const nkey = n => 'gone:' + (n.name||'') + '|' + (n.text||'');
     const isGone = n => { try { return sessionStorage.getItem(nkey(n)) === '1'; } catch(e) { return false; } };
     function swipeAway(note, n, rot) {
-      let sx=0, sy=0, dx=0, dy=0, down=false, moved=false;
-      note.addEventListener('pointerdown', e => { down=true; moved=false; sx=e.clientX; sy=e.clientY; dx=dy=0; try{note.setPointerCapture(e.pointerId)}catch(_){} note.style.transition='none'; });
-      note.addEventListener('pointermove', e => { if(!down) return; dx=e.clientX-sx; dy=e.clientY-sy; if(Math.abs(dx)+Math.abs(dy)>14) moved=true; if(moved) note.style.transform='translate('+dx+'px,'+dy+'px) rotate('+rot+'deg)'; });
+      let sx=0, sy=0, dx=0, dy=0, down=false, moved=false, free=false;
+      const base = () => 'rotate('+rot+'deg)';
+      note.addEventListener('pointerdown', e => { down=true; moved=false; free=(e.pointerType==='mouse'); sx=e.clientX; sy=e.clientY; dx=dy=0; });
+      note.addEventListener('pointermove', e => {
+        if(!down) return; dx=e.clientX-sx; dy=e.clientY-sy;
+        if(!moved && (free ? Math.hypot(dx,dy)>14 : (Math.abs(dx)>14 && Math.abs(dx)>Math.abs(dy)))){ moved=true; note.style.transition='none'; try{note.setPointerCapture(e.pointerId)}catch(_){} }
+        if(moved) note.style.transform='translate('+dx+'px,'+(free?dy:0)+'px) '+base();
+      });
+      const settle = () => { note.style.transition='transform .25s,opacity .25s'; note.style.transform=base(); };
       const end = () => { if(!down) return; down=false; note.style.transition='transform .25s,opacity .25s';
-        if (moved && Math.hypot(dx,dy) > 40) { const f=Math.hypot(dx,dy)||1; note.style.transform='translate('+(dx/f*600)+'px,'+(dy/f*600)+'px) rotate(40deg)'; note.style.opacity='0'; try{sessionStorage.setItem(nkey(n),'1')}catch(_){} setTimeout(()=>note.remove(),260); }
-        else { note.style.transform='rotate('+rot+'deg)'; modal.style.display='flex'; fillDays(true); loadNotes(); } };
-      note.addEventListener('pointerup', end); note.addEventListener('pointercancel', end);
-      note.onclick = null; note.style.touchAction = 'none';
+        if (moved && Math.abs(dx) + (free?Math.abs(dy):0) > 40) {
+          const f=free?(Math.hypot(dx,dy)||1):(Math.abs(dx)||1);
+          note.style.transform='translate('+(dx/f*600)+'px,'+(free?dy/f*600:0)+'px) rotate(40deg)'; note.style.opacity='0';
+          try{sessionStorage.setItem(nkey(n),'1')}catch(_){} setTimeout(()=>note.remove(),260);
+        } else if (!moved && Math.abs(dy) < 10) { settle(); openNote(n._k); }
+        else settle(); };
+      note.addEventListener('pointerup', end);
+      note.addEventListener('pointercancel', () => { down=false; moved=false; settle(); }); // browser took over for scrolling: just reset
+      note.onclick = null; note.style.touchAction = 'pan-y';
     }
+    let stripOpen = true, focusKey = null;
+    function openNote(k) {
+      focusKey = k || null;
+      modal.classList.toggle('gb-thread', !!focusKey);
+      modal.style.display = 'flex'; fillDays(true);
+      modal.firstElementChild.scrollTop = 0;
+      loadNotes();
+    }
+    const setStripVar = on => document.documentElement.style.setProperty('--gbstrip', on ? 'calc(116px + env(safe-area-inset-bottom, 0px))' : '0px');
     function renderFloatingStickies(entries) {
       document.querySelectorAll('#floating-notes-layer').forEach(e => { if (e !== floatLayer) e.remove(); });
       floatLayer.innerHTML = '';
+      setStripVar(false);
       if (!entries.length) return;
       btn.innerHTML = '✎ notes · ' + entries.length;
       entries = entries.filter(n => !isGone(n)).filter(n => gbScope() === 'all' || normDay(n) === curDay());
-      if (window.innerWidth < 1000) {
-        floatLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden;';
-        entries.slice(0, 8).forEach((n, i) => {
-          const bg = colors[i % colors.length], rot = tilts[i % tilts.length];
-          const note = document.createElement('div');
-          note.style.cssText = 'position:absolute;right:1px;top:' + (88 + i * 54) + 'px;width:28px;height:40px;background:' + bg + ';border:1.5px solid #5a443a;border-radius:4px 3px 3px 6px;box-shadow:1px 2px 4px rgba(60,40,20,.3);transform:rotate(' + rot + 'deg);pointer-events:auto;cursor:pointer;touch-action:pan-y;';
-          note.className = 'mini-tab'; note.title = (n.name || 'anon') + ': ' + (n.text || '');
-          note.innerHTML = '<div style="position:absolute;top:-5px;left:50%;width:14px;height:7px;margin-left:-7px;background:rgba(255,217,125,.9)"></div><div style="margin:8px 3px 0;height:2px;background:#5a443a55;box-shadow:0 5px #5a443a55,0 10px #5a443a55"></div>';
-          swipeAway(note, n, rot);
-          floatLayer.appendChild(note);
+      floatLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden;';
+      if (!entries.length) return;
+      const noteHTML = (n, txt, clamp) => '<div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div style="white-space:pre-wrap;word-break:break-word;' + (clamp ? 'display:-webkit-box;-webkit-line-clamp:' + clamp + ';-webkit-box-orient:vertical;overflow:hidden;' : '') + '">' + esc(txt) + '</div><div style="font-size:11px;opacity:.65;margin-top:5px;text-align:right;">— ' + esc(n.name || 'anon') + (n.replies ? ' · 💬 ' + Object.keys(n.replies).length : '') + '</div>';
+      if (window.innerWidth < 1000 && !curDay()) {
+        /* phone calendar view: little tabs on the right edge */
+        const rail = document.createElement('div');
+        rail.className = 'tab-rail';
+        rail.style.cssText = 'position:absolute;right:0;top:70px;max-height:calc(100% - 230px);display:flex;flex-direction:column;gap:12px;padding:6px 0 6px 16px;overflow-y:auto;overflow-x:hidden;pointer-events:auto;scrollbar-width:none;overscroll-behavior:contain;';
+        entries.slice(0, 40).forEach((n, i) => {
+          const count = n.replies ? Object.keys(n.replies).length : 0;
+          const tab = document.createElement('button');
+          tab.type = 'button'; tab.className = 'mini-tab';
+          tab.setAttribute('aria-label', 'note from ' + (n.name || 'anon') + ', ' + count + ' replies');
+          tab.textContent = count ? '💬' + count : '♡';
+          tab.style.cssText = 'position:relative;flex:none;width:30px;height:38px;padding:0;background:' + colors[i % colors.length] + ';color:#4a3b32;border:1.5px solid #5a443a;border-right:0;border-radius:10px 0 0 10px;font-family:inherit;font-size:11.5px;cursor:pointer;box-shadow:-2px 3px 6px rgba(60,40,20,.2);';
+          tab.onclick = () => openNote(n._k);
+          rail.appendChild(tab);
         });
+        floatLayer.appendChild(rail);
+      } else if (window.innerWidth < 1000) {
+        /* phone: scrollable strip pinned to the bottom, collapsible, never covers the page sides */
+        const open = stripOpen;
+        setStripVar(open);
+        const handle = document.createElement('button');
+        handle.textContent = open ? '⌄ hide notes' : '✎ show notes · ' + entries.length;
+        handle.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:' + (open ? 'calc(var(--gbstrip) - 12px)' : 'calc(max(14px,env(safe-area-inset-bottom)) + 4px)') + ';pointer-events:auto;cursor:pointer;background:#fffdf7;color:#4a3b32;border:2px dashed #c8b8a6;border-radius:999px;font-family:inherit;font-size:12.5px;padding:4px 12px;white-space:nowrap;box-shadow:0 4px 12px rgba(74,59,50,.18);z-index:2;';
+        handle.onclick = () => { stripOpen = !stripOpen; renderFloatingStickies(cachedEntries); };
+        if (open) {
+          const strip = document.createElement('div');
+          strip.style.cssText = 'position:absolute;left:0;right:0;bottom:0;height:var(--gbstrip);box-sizing:border-box;padding:18px 10px calc(10px + env(safe-area-inset-bottom,0px));background:#fbf1de;border-top:2px dashed #c8b8a6;box-shadow:0 -6px 18px rgba(60,40,20,.18);pointer-events:auto;display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-x;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none;align-items:stretch;';
+          entries.slice(0, 40).forEach((n, i) => {
+            const txt = String(n.text || '');
+            const note = document.createElement('div');
+            note.style.cssText = 'position:relative;flex:none;width:158px;box-sizing:border-box;scroll-snap-align:start;background:' + colors[i % colors.length] + ';color:#4a3b32;border:1.5px solid #5a443a;border-radius:6px 10px 8px 12px;padding:9px 10px 6px;font-size:12.5px;line-height:1.3;overflow:hidden;cursor:pointer;box-shadow:2px 3px 6px rgba(60,40,20,.2);';
+            note.innerHTML = noteHTML(n, txt.length > 200 ? txt.slice(0, 200).trimEnd() + '…' : txt, 3).replace('top:-7px', 'top:-2px');
+            note.onclick = () => openNote(n._k);
+            strip.appendChild(note);
+          });
+          floatLayer.appendChild(strip);
+        }
+        floatLayer.appendChild(handle);
       } else {
-        floatLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden;';
-        const side = Math.floor((window.innerWidth - 540) / 2) - 16;
-        const perSide = side >= 330 ? 2 : 1, cw = Math.max(120, Math.min(176, Math.floor((side - (perSide - 1) * 12) / perSide)));
-        const mk = (isLeft, ci) => { const c = document.createElement('div'); const off = 10 + ci * (cw + 12); c.style.cssText = 'position:absolute;top:56px;bottom:84px;' + (isLeft ? 'left:' : 'right:') + off + 'px;width:' + cw + 'px;display:flex;flex-direction:column;gap:18px;overflow:hidden;pointer-events:none;padding:10px 4px;box-sizing:border-box;'; floatLayer.appendChild(c); return c; };
-        const cols = []; for (let ci = 0; ci < perSide; ci++) { cols.push(mk(true, ci)); cols.push(mk(false, ci)); }
-        entries.slice(0, 60).forEach((n, i) => {
-          const bg = colors[i % colors.length], rot = tilts[i % tilts.length], txt = String(n.text || '');
+        /* laptop: one scrollable column each side, all notes, full text */
+        const side = Math.floor((window.innerWidth - 600) / 2) - 24;
+        const cw = Math.max(130, Math.min(210, side - 10));
+        const mk = isLeft => { const c = document.createElement('div'); c.style.cssText = 'position:absolute;top:56px;bottom:84px;' + (isLeft ? 'left:' : 'right:') + '10px;width:' + cw + 'px;display:flex;flex-direction:column;gap:22px;overflow-y:auto;overflow-x:hidden;pointer-events:auto;padding:16px 8px;box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#5a443a66 transparent;overscroll-behavior:contain;'; floatLayer.appendChild(c); return c; };
+        const cols = [mk(true), mk(false)];
+        entries.slice(0, 80).forEach((n, i) => {
+          const rot = tilts[i % tilts.length], txt = String(n.text || '');
           const note = document.createElement('div');
-          note.style.cssText = 'position:relative;flex:none;width:100%;box-sizing:border-box;background:' + bg + ';color:#4a3b32;border:1.5px solid #5a443a;border-radius:6px 10px 8px 12px;padding:13px 10px 9px;font-size:12.5px;line-height:1.35;box-shadow:2px 4px 10px rgba(60,40,20,.22);transform:rotate(' + rot + 'deg);pointer-events:auto;cursor:pointer;';
-          note.innerHTML = '<div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div style="white-space:pre-wrap;word-break:break-word;">' + esc(txt.length > 300 ? txt.slice(0, 300).trimEnd() + '…' : txt) + '</div><div style="font-size:11px;opacity:.65;margin-top:5px;text-align:right;">— ' + esc(n.name || 'anon') + (n.replies ? ' · 💬 ' + Object.keys(n.replies).length : '') + '</div>';
+          note.style.cssText = 'position:relative;flex:none;width:100%;box-sizing:border-box;background:' + colors[i % colors.length] + ';color:#4a3b32;border:1.5px solid #5a443a;border-radius:6px 10px 8px 12px;padding:14px 11px 9px;font-size:13px;line-height:1.4;box-shadow:2px 4px 10px rgba(60,40,20,.22);transform:rotate(' + rot + 'deg);cursor:pointer;';
+          note.innerHTML = noteHTML(n, txt.length > 400 ? txt.slice(0, 400).trimEnd() + '…' : txt, 0);
           swipeAway(note, n, rot);
-          cols[i % cols.length].appendChild(note);
+          cols[i % 2].appendChild(note);
         });
-        let hidden = Math.max(0, entries.length - 60);
-        cols.forEach(c => { [...c.children].forEach(ch => { if (ch.offsetTop + ch.offsetHeight > c.clientHeight - 8) { ch.style.display = 'none'; hidden++; } }); });
-        if (hidden) { const more = document.createElement('div'); more.textContent = '📌 +' + hidden + ' more · tap to see all'; more.style.cssText = 'position:absolute;left:50%;bottom:16px;transform:translateX(-50%);pointer-events:auto;cursor:pointer;background:#fffdf7;border:2px dashed #c8b8a6;border-radius:999px;padding:6px 14px;font-size:13px;color:#4a3b32;box-shadow:0 4px 12px rgba(74,59,50,.18);'; more.onclick = () => { modal.style.display = 'flex'; fillDays(true); loadNotes(); }; floatLayer.appendChild(more); }
       }
     }
 
@@ -1543,11 +1592,19 @@ $("saveBtn").onclick = async () => {
           + Object.values(n.replies || {}).sort((a, b) => (a.ts || 0) - (b.ts || 0)).map(rep).join('')
           + (n._k ? '<div style="margin-top:8px;"><a href="#" data-reply="' + esc(n._k) + '" style="font-size:12.5px;color:#4a3b32;">↩ reply</a></div><div data-form="' + esc(n._k) + '" style="display:none;margin-top:6px;">' + (IS_OWNER ? '' : '<input data-rname placeholder="nickname (optional)" maxlength="30" style="width:100%;box-sizing:border-box;padding:7px 10px;margin-bottom:5px;border:1.5px dashed #c8b8a6;border-radius:10px;background:#fff;font-family:inherit;font-size:16px;color:#4a3b32;">') + '<textarea data-rtext rows="3" maxlength="1000" placeholder="' + (IS_OWNER ? 'reply as apparently my name is "Cher"…' : 'write a reply…') + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px dashed #c8b8a6;border-radius:10px;background:#fff;font-family:inherit;font-size:16px;color:#4a3b32;resize:vertical;"></textarea><div style="font-size:11.5px;opacity:.7;margin-top:4px;">🔔 no notifications, so check back later for replies.</div><div style="text-align:right;margin-top:5px;"><button data-send="' + esc(n._k) + '" style="background:#4a3b32;color:#fdfaf2;border:none;border-radius:999px;padding:7px 16px;font-family:inherit;font-size:13.5px;cursor:pointer;">' + (IS_OWNER ? 'reply as apparently my name is "Cher" →' : 'reply →') + '</button></div></div>' : '')
           + '</div>';
+        const one = focusKey && cachedEntries.find(n => n._k === focusKey);
+        if (one) {
+          const open = Array.from(list.querySelectorAll('[data-form]')).some(f => f.style.display === 'block');
+          list.innerHTML = '<a href="#" data-allnotes style="font-size:13.5px;color:#4a3b32;">← all notes</a><div style="font-weight:bold;font-size:13.5px;opacity:.85;">📌 ' + esc(dayTitle(normDay(one))) + '</div>' + card(one);
+          if (open) { const f = list.querySelector('[data-form]'); if (f) f.style.display = 'block'; }
+          return;
+        }
+        modal.classList.remove('gb-thread');
         list.innerHTML = dayIds().map(id => { const g = cachedEntries.filter(n => normDay(n) === id); return g.length ? '<div style="font-weight:bold;font-size:13.5px;margin:6px 0 -2px;opacity:.85;">📌 ' + esc(dayTitle(id)) + ' · ' + g.length + '</div>' + g.map(card).join('') : ''; }).join('');
       } catch (e) { list.innerHTML = '<div style="opacity:.6;text-align:center;">could not load notes right now.</div>'; }
     }
 
-    btn.onclick = () => { modal.style.display = 'flex'; fillDays(true); loadNotes(); };
+    btn.onclick = () => openNote(null);
     document.getElementById('close-notes-btn').onclick = () => modal.style.display = 'none';
     modal.onclick = e => { if (e.target === modal) modal.style.display = 'none'; };
 
@@ -1566,7 +1623,7 @@ $("saveBtn").onclick = async () => {
     let lastView = null; setInterval(() => { const v = curDay(); if (v !== lastView) { lastView = v; renderFloatingStickies(cachedEntries); } }, 300);
     loadNotes();
   })();
-</script><div id="floating-notes-layer" style="position: fixed; inset: 0px; pointer-events: none; z-index: 20; overflow: hidden;"><div style="position: absolute; top: 10%; left: 18px; width: 155px; background: rgb(255, 249, 214); color: rgb(74, 59, 50); border: 1.5px solid rgb(90, 68, 58); border-radius: 6px 10px 8px 12px; padding: 12px 11px 10px; font-size: 13px; line-height: 1.3; box-shadow: rgba(60, 40, 20, 0.22) 2px 4px 10px; transform: rotate(-3deg); pointer-events: auto; cursor: pointer; transition: transform 0.2s; touch-action: none;"><div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div class="pn-txt" style="max-height:84px;overflow-y:auto;overscroll-behavior:contain;word-break:break-word;touch-action:pan-y;scrollbar-width:thin;padding-right:3px;">idk test</div><div style="font-size:11px;opacity:.65;margin-top:6px;text-align:right;">— anon</div></div><div style="position: absolute; top: 10%; right: 18px; width: 155px; background: rgb(255, 253, 247); color: rgb(74, 59, 50); border: 1.5px solid rgb(90, 68, 58); border-radius: 6px 10px 8px 12px; padding: 12px 11px 10px; font-size: 13px; line-height: 1.3; box-shadow: rgba(60, 40, 20, 0.22) 2px 4px 10px; transform: rotate(2.5deg); pointer-events: auto; cursor: pointer; transition: transform 0.2s; touch-action: none;"><div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div class="pn-txt" style="max-height:84px;overflow-y:auto;overscroll-behavior:contain;word-break:break-word;touch-action:pan-y;scrollbar-width:thin;padding-right:3px;">hiiii</div><div style="font-size:11px;opacity:.65;margin-top:6px;text-align:right;">— anon</div></div><div style="position: absolute; top: 31%; left: 34px; width: 155px; background: rgb(252, 232, 230); color: rgb(74, 59, 50); border: 1.5px solid rgb(90, 68, 58); border-radius: 6px 10px 8px 12px; padding: 12px 11px 10px; font-size: 13px; line-height: 1.3; box-shadow: rgba(60, 40, 20, 0.22) 2px 4px 10px; transform: rotate(-2deg); pointer-events: auto; cursor: pointer; transition: transform 0.2s; touch-action: none;"><div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div class="pn-txt" style="max-height:84px;overflow-y:auto;overscroll-behavior:contain;word-break:break-word;touch-action:pan-y;scrollbar-width:thin;padding-right:3px;">boo</div><div style="font-size:11px;opacity:.65;margin-top:6px;text-align:right;">— anon</div></div><div style="position: absolute; top: 31%; right: 34px; width: 155px; background: rgb(238, 246, 238); color: rgb(74, 59, 50); border: 1.5px solid rgb(90, 68, 58); border-radius: 6px 10px 8px 12px; padding: 12px 11px 10px; font-size: 13px; line-height: 1.3; box-shadow: rgba(60, 40, 20, 0.22) 2px 4px 10px; transform: rotate(3deg); pointer-events: auto; cursor: pointer; transition: transform 0.2s; touch-action: none;"><div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div class="pn-txt" style="max-height:84px;overflow-y:auto;overscroll-behavior:contain;word-break:break-word;touch-action:pan-y;scrollbar-width:thin;padding-right:3px;">YO</div><div style="font-size:11px;opacity:.65;margin-top:6px;text-align:right;">— HIII</div></div></div><button id="guestbook-btn" style="position: fixed; bottom: 18px; right: 18px; z-index: 9990; background: rgb(255, 253, 247); color: rgb(74, 59, 50); border: 2px dashed rgb(200, 184, 166); border-radius: 999px; font-family: inherit; font-size: 14px; padding: 10px 18px; cursor: pointer; box-shadow: rgba(74, 59, 50, 0.18) 0px 6px 18px;">✎ notes · 4</button><div id="guestbook-modal" style="position: fixed; inset: 0px; z-index: 99998; background: rgba(74, 59, 50, 0.35); backdrop-filter: blur(2px); display: none; align-items: center; justify-content: center; padding: 20px; font-family: inherit; color: rgb(74, 59, 50);"><div style="max-width:460px;width:100%;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;background:#fffdf7;border:2px dashed #c8b8a6;border-radius:22px;padding:24px;box-shadow:0 14px 36px rgba(74,59,50,.16);display:flex;flex-direction:column;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong style="font-size:18px;">✎ anonymous notes</strong><button id="close-notes-btn" style="font-size:20px;background:none;border:none;cursor:pointer;color:#4a3b32;">✕</button></div><div style="font-size:13px;opacity:.75;margin-bottom:12px;">leave a thought below — it will pin onto the board! <a href="#" id="restore-notes" style="color:#4a3b32;margin-left:6px;white-space:nowrap;">↺ bring back floating notes</a></div><input id="note-name" placeholder="nickname (optional, defaults to anon)" maxlength="30" style="flex:none;font-size:16px;width:100%;box-sizing:border-box;padding:9px 12px;margin-bottom:8px;border:1.5px dashed #c8b8a6;border-radius:12px;background:#fdfaf2;font-family:inherit;font-size:13.5px;color:#4a3b32;outline:none;"><textarea id="note-text" rows="5" placeholder="write something..." maxlength="1000" style="flex:none;min-height:120px;width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:10px;border:1.5px dashed #c8b8a6;border-radius:12px;background:#fdfaf2;font-family:inherit;font-size:16px;color:#4a3b32;resize:vertical;outline:none;"></textarea><button id="send-note-btn" style="background:#4a3b32;color:#fdfaf2;border:none;padding:10px 20px;border-radius:999px;font-size:14px;font-family:inherit;cursor:pointer;align-self:flex-end;margin-bottom:16px;flex:none;">pin note →</button><div id="notes-list" style="overflow-y:auto;flex:1 1 auto;min-height:110px;border-top:1.5px dashed #e5dec9;padding-top:14px;display:flex;flex-direction:column;gap:10px;text-align:left;font-size:13.5px;"><div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>anon</strong> · 29 Nov</div><div style="line-height:1.5;white-space:pre-wrap;">idk test</div></div><div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>anon</strong> · 29 Nov</div><div style="line-height:1.5;white-space:pre-wrap;">hiiii</div></div><div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>anon</strong> · 29 Nov</div><div style="line-height:1.5;white-space:pre-wrap;">boo</div></div><div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>HIII</strong> · 29 Nov</div><div style="line-height:1.5;white-space:pre-wrap;">YO</div></div></div></div></div>
+</script><div id="floating-notes-layer" style="position: fixed; inset: 0px; pointer-events: none; z-index: 20; overflow: hidden;"><div style="position: absolute; top: 10%; left: 18px; width: 155px; background: rgb(255, 249, 214); color: rgb(74, 59, 50); border: 1.5px solid rgb(90, 68, 58); border-radius: 6px 10px 8px 12px; padding: 12px 11px 10px; font-size: 13px; line-height: 1.3; box-shadow: rgba(60, 40, 20, 0.22) 2px 4px 10px; transform: rotate(-3deg); pointer-events: auto; cursor: pointer; transition: transform 0.2s; touch-action: none;"><div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div class="pn-txt" style="max-height:84px;overflow-y:auto;overscroll-behavior:contain;word-break:break-word;touch-action:pan-y;scrollbar-width:thin;padding-right:3px;">idk test</div><div style="font-size:11px;opacity:.65;margin-top:6px;text-align:right;">— anon</div></div><div style="position: absolute; top: 10%; right: 18px; width: 155px; background: rgb(255, 253, 247); color: rgb(74, 59, 50); border: 1.5px solid rgb(90, 68, 58); border-radius: 6px 10px 8px 12px; padding: 12px 11px 10px; font-size: 13px; line-height: 1.3; box-shadow: rgba(60, 40, 20, 0.22) 2px 4px 10px; transform: rotate(2.5deg); pointer-events: auto; cursor: pointer; transition: transform 0.2s; touch-action: none;"><div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div class="pn-txt" style="max-height:84px;overflow-y:auto;overscroll-behavior:contain;word-break:break-word;touch-action:pan-y;scrollbar-width:thin;padding-right:3px;">hiiii</div><div style="font-size:11px;opacity:.65;margin-top:6px;text-align:right;">— anon</div></div><div style="position: absolute; top: 31%; left: 34px; width: 155px; background: rgb(252, 232, 230); color: rgb(74, 59, 50); border: 1.5px solid rgb(90, 68, 58); border-radius: 6px 10px 8px 12px; padding: 12px 11px 10px; font-size: 13px; line-height: 1.3; box-shadow: rgba(60, 40, 20, 0.22) 2px 4px 10px; transform: rotate(-2deg); pointer-events: auto; cursor: pointer; transition: transform 0.2s; touch-action: none;"><div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div class="pn-txt" style="max-height:84px;overflow-y:auto;overscroll-behavior:contain;word-break:break-word;touch-action:pan-y;scrollbar-width:thin;padding-right:3px;">boo</div><div style="font-size:11px;opacity:.65;margin-top:6px;text-align:right;">— anon</div></div><div style="position: absolute; top: 31%; right: 34px; width: 155px; background: rgb(238, 246, 238); color: rgb(74, 59, 50); border: 1.5px solid rgb(90, 68, 58); border-radius: 6px 10px 8px 12px; padding: 12px 11px 10px; font-size: 13px; line-height: 1.3; box-shadow: rgba(60, 40, 20, 0.22) 2px 4px 10px; transform: rotate(3deg); pointer-events: auto; cursor: pointer; transition: transform 0.2s; touch-action: none;"><div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div class="pn-txt" style="max-height:84px;overflow-y:auto;overscroll-behavior:contain;word-break:break-word;touch-action:pan-y;scrollbar-width:thin;padding-right:3px;">YO</div><div style="font-size:11px;opacity:.65;margin-top:6px;text-align:right;">— HIII</div></div></div><button id="guestbook-btn" style="position: fixed; bottom: 18px; right: 18px; z-index: 9990; background: rgb(255, 253, 247); color: rgb(74, 59, 50); border: 2px dashed rgb(200, 184, 166); border-radius: 999px; font-family: inherit; font-size: 14px; padding: 10px 18px; cursor: pointer; box-shadow: rgba(74, 59, 50, 0.18) 0px 6px 18px;">✎ notes · 4</button><div id="guestbook-modal" style="position: fixed; inset: 0px; z-index: 99998; background: rgba(74, 59, 50, 0.35); backdrop-filter: blur(2px); display: none; align-items: center; justify-content: center; padding: 20px; font-family: inherit; color: rgb(74, 59, 50);"><div style="max-width:460px;width:100%;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;background:#fffdf7;border:2px dashed #c8b8a6;border-radius:22px;padding:24px;box-shadow:0 14px 36px rgba(74,59,50,.16);display:flex;flex-direction:column;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong style="font-size:18px;">✎ anonymous notes</strong><button id="close-notes-btn" style="font-size:20px;background:none;border:none;cursor:pointer;color:#4a3b32;">✕</button></div><div class="gb-intro" style="font-size:13px;opacity:.75;margin-bottom:12px;">leave a thought below — it will pin onto the board! <a href="#" id="restore-notes" style="color:#4a3b32;margin-left:6px;white-space:nowrap;">↺ bring back floating notes</a></div><input id="note-name" placeholder="nickname (optional, defaults to anon)" maxlength="30" style="flex:none;font-size:16px;width:100%;box-sizing:border-box;padding:9px 12px;margin-bottom:8px;border:1.5px dashed #c8b8a6;border-radius:12px;background:#fdfaf2;font-family:inherit;font-size:13.5px;color:#4a3b32;outline:none;"><textarea id="note-text" rows="5" placeholder="write something..." maxlength="1000" style="flex:none;min-height:120px;width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:10px;border:1.5px dashed #c8b8a6;border-radius:12px;background:#fdfaf2;font-family:inherit;font-size:16px;color:#4a3b32;resize:vertical;outline:none;"></textarea><button id="send-note-btn" style="background:#4a3b32;color:#fdfaf2;border:none;padding:10px 20px;border-radius:999px;font-size:14px;font-family:inherit;cursor:pointer;align-self:flex-end;margin-bottom:16px;flex:none;">pin note →</button><div id="notes-list" style="overflow-y:auto;flex:1 1 auto;min-height:110px;border-top:1.5px dashed #e5dec9;padding-top:14px;display:flex;flex-direction:column;gap:10px;text-align:left;font-size:13.5px;"><div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>anon</strong> · 29 Nov</div><div style="line-height:1.5;white-space:pre-wrap;">idk test</div></div><div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>anon</strong> · 29 Nov</div><div style="line-height:1.5;white-space:pre-wrap;">hiiii</div></div><div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>anon</strong> · 29 Nov</div><div style="line-height:1.5;white-space:pre-wrap;">boo</div></div><div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>HIII</strong> · 29 Nov</div><div style="line-height:1.5;white-space:pre-wrap;">YO</div></div></div></div></div>
 <style id="dbl-edit-css">
 .tray{max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 2px}
 .tray{position:relative}
@@ -2261,4 +2318,25 @@ $("saveBtn").onclick = async () => {
 </script>
 <style id="edit-hide-css">body.is-editing-day #floating-notes-layer,body.is-editing-day #gbScope{display:none!important}</style>
 <script id="edit-hide">(function(){function t(){var ov=document.getElementById("ov"),eb=document.getElementById("editBtn");var ed=!!(ov&&ov.classList.contains("on")&&eb&&/done/i.test(eb.textContent));document.body.classList.toggle("is-editing-day",ed)}setInterval(t,250);t()})();</script>
+<style id="layout-fix">
+#guestbook-modal.gb-thread :is(.gb-intro,#note-name,#note-day-label,#note-day,#note-text,#send-note-btn,.gb-nonotif){display:none!important}
+@media (max-width:700px){
+  :root{--bb:max(14px,env(safe-area-inset-bottom))}
+  /* bottom buttons: two tidy rows instead of overlapping each other */
+  #guestbook-btn{right:12px!important;left:auto!important;bottom:calc(var(--bb) + var(--gbstrip,0px))!important;padding:9px 14px!important;white-space:nowrap}
+  #thBtn{left:12px!important;right:auto!important;bottom:calc(var(--bb) + var(--gbstrip,0px))!important;white-space:nowrap}
+  #gbScope{right:12px!important;left:auto!important;bottom:calc(var(--bb) + var(--gbstrip,0px) + 48px)!important;white-space:nowrap;font-size:12.5px!important;padding:8px 12px!important}
+  #a2hsBtn,#a2hsPill{left:12px!important;right:auto!important;bottom:calc(var(--bb) + var(--gbstrip,0px) + 48px)!important;white-space:nowrap;font-size:12.5px!important;padding:8px 12px!important}
+  body{padding-bottom:calc(max(120px,calc(env(safe-area-inset-bottom) + 110px)) + var(--gbstrip,0px))!important}
+  .ov{padding-bottom:calc(max(120px,calc(env(safe-area-inset-bottom) + 110px)) + var(--gbstrip,0px))!important}
+  body.is-editing-day{--gbstrip:0px!important}
+  /* notes window: one big scroll area instead of a tiny box inside a box */
+  #guestbook-modal{padding:10px!important;align-items:stretch!important}
+  #guestbook-modal>div{max-height:none!important;padding:16px 14px!important;border-radius:18px!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  #guestbook-modal #notes-list{overflow:visible!important;flex:none!important;min-height:0!important}
+  #guestbook-modal #note-text{min-height:84px!important}
+  #guestbook-modal .gb-nonotif{display:none!important}
+}
+.mini-tab::after{inset:-5px -4px -5px -14px!important}
+</style>
 </body></html>
