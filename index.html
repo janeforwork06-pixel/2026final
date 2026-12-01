@@ -2333,6 +2333,12 @@ $("saveBtn").onclick = async () => {
 <style id="edit-hide-css">body.is-editing-day #floating-notes-layer,body.is-editing-day #gbScope{display:none!important}</style>
 <script id="edit-hide">(function(){function t(){var ov=document.getElementById("ov"),eb=document.getElementById("editBtn");var ed=!!(ov&&ov.classList.contains("on")&&eb&&/done/i.test(eb.textContent));document.body.classList.toggle("is-editing-day",ed)}setInterval(t,250);t()})();</script>
 <style id="layout-fix">
+/* notes window: one scroll for the writing box and the notes, on every screen */
+#guestbook-modal>div{overflow-y:auto!important;overscroll-behavior:contain}
+#guestbook-modal #notes-list{overflow:visible!important;flex:none!important;min-height:0!important}
+#guestbook-modal #note-text{min-height:72px!important;height:72px}
+#guestbook-modal>div>div:first-child{position:sticky;top:-24px;z-index:2;flex:none;background:#fffdf7;margin:-24px 0 10px!important;padding:20px 0 8px}
+@media (max-width:700px){#guestbook-modal>div>div:first-child{top:-16px;margin-top:-16px!important;padding-top:14px}}
 body.day-view :is(#gbScope,#a2hsBtn,#a2hsPill,#thBtn,#thPanel){display:none!important}
 #guestbook-modal.gb-thread :is(.gb-intro,#note-name,#note-day-label,#note-day,#note-text,#send-note-btn,.gb-nonotif){display:none!important}
 @media (max-width:700px){
