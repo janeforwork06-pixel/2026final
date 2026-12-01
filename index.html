@@ -1517,7 +1517,7 @@ $("saveBtn").onclick = async () => {
       setStripVar(false);
       if (!entries.length) return;
       btn.innerHTML = '✎ notes · ' + entries.length;
-      entries = entries.filter(n => !isGone(n)).filter(n => gbScope() === 'all' || normDay(n) === curDay());
+      entries = entries.filter(n => !isGone(n)).filter(n => (!curDay() && gbScope() === 'all') || normDay(n) === curDay());
       floatLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden;';
       if (!entries.length) return;
       const noteHTML = (n, txt, clamp) => '<div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div style="white-space:pre-wrap;word-break:break-word;' + (clamp ? 'display:-webkit-box;-webkit-line-clamp:' + clamp + ';-webkit-box-orient:vertical;overflow:hidden;' : '') + '">' + esc(txt) + '</div><div style="font-size:11px;opacity:.65;margin-top:5px;text-align:right;">— ' + esc(n.name || 'anon') + (n.replies ? ' · 💬 ' + Object.keys(n.replies).length : '') + '</div>';
@@ -1525,14 +1525,15 @@ $("saveBtn").onclick = async () => {
         /* phone calendar view: little tabs on the right edge */
         const rail = document.createElement('div');
         rail.className = 'tab-rail';
-        rail.style.cssText = 'position:absolute;right:0;top:70px;max-height:calc(100% - 230px);display:flex;flex-direction:column;gap:12px;padding:6px 0 6px 16px;overflow-y:auto;overflow-x:hidden;pointer-events:auto;scrollbar-width:none;overscroll-behavior:contain;';
-        entries.slice(0, 40).forEach((n, i) => {
-          const count = n.replies ? Object.keys(n.replies).length : 0;
+        rail.style.cssText = 'position:absolute;right:0;top:84px;display:flex;flex-direction:column;gap:16px;pointer-events:auto;';
+        const marks = ['♥', '★', '✿', '☾', '✦'], inks = ['#d9737f', '#d99a2b', '#8a9a5b', '#7d78b5', '#c4704f'];
+        const fit = Math.max(1, Math.min(marks.length, Math.floor((window.innerHeight - 260) / 46)));
+        entries.slice(0, fit).forEach((n, i) => {
           const tab = document.createElement('button');
           tab.type = 'button'; tab.className = 'mini-tab';
-          tab.setAttribute('aria-label', 'note from ' + (n.name || 'anon') + ', ' + count + ' replies');
-          tab.textContent = count ? '💬' + count : '♡';
-          tab.style.cssText = 'position:relative;flex:none;width:30px;height:38px;padding:0;background:' + colors[i % colors.length] + ';color:#4a3b32;border:1.5px solid #5a443a;border-right:0;border-radius:10px 0 0 10px;font-family:inherit;font-size:11.5px;cursor:pointer;box-shadow:-2px 3px 6px rgba(60,40,20,.2);';
+          tab.setAttribute('aria-label', 'note from ' + (n.name || 'anon'));
+          tab.textContent = marks[i] + '\uFE0E';
+          tab.style.cssText = 'position:relative;flex:none;width:26px;height:30px;padding:0 0 0 2px;background:' + colors[i % colors.length] + ';color:' + inks[i] + ';border:1.5px solid #5a443a;border-right:0;border-radius:12px 0 0 12px;font-size:15px;line-height:1;cursor:pointer;box-shadow:-2px 2px 5px rgba(60,40,20,.18);';
           tab.onclick = () => openNote(n._k);
           rail.appendChild(tab);
         });
@@ -1561,9 +1562,22 @@ $("saveBtn").onclick = async () => {
         floatLayer.appendChild(handle);
       } else {
         /* laptop: one scrollable column each side, all notes, full text */
-        const side = Math.floor((window.innerWidth - 600) / 2) - 24;
-        const cw = Math.max(130, Math.min(210, side - 10));
-        const mk = isLeft => { const c = document.createElement('div'); c.style.cssText = 'position:absolute;top:56px;bottom:84px;' + (isLeft ? 'left:' : 'right:') + '10px;width:' + cw + 'px;display:flex;flex-direction:column;gap:22px;overflow-y:auto;overflow-x:hidden;pointer-events:auto;padding:16px 8px;box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#5a443a66 transparent;overscroll-behavior:contain;'; floatLayer.appendChild(c); return c; };
+        if (curDay()) {
+          const handle = document.createElement('button');
+          handle.className = 'notes-toggle';
+          handle.textContent = stripOpen ? '⌄ hide notes' : '✎ show notes · ' + entries.length;
+          handle.style.cssText = 'position:absolute;left:14px;bottom:18px;pointer-events:auto;cursor:pointer;background:#fffdf7;color:#4a3b32;border:2px dashed #c8b8a6;border-radius:999px;font-family:inherit;font-size:13px;padding:8px 16px;white-space:nowrap;box-shadow:0 4px 12px rgba(74,59,50,.18);';
+          handle.onclick = () => { stripOpen = !stripOpen; renderFloatingStickies(cachedEntries); };
+          floatLayer.appendChild(handle);
+          if (!stripOpen) return;
+        }
+        const book = document.querySelector(curDay() ? '#ov .book' : '.book');
+        const vw = document.documentElement.clientWidth, box = book && book.getBoundingClientRect();
+        const bw = box && box.width ? box.width : Math.min(560, vw);
+        const gap = (vw - bw) / 2;
+        const cw = Math.max(130, Math.min(210, gap - 24));
+        const off = Math.max(10, Math.round((gap - cw) / 2));
+        const mk = isLeft => { const c = document.createElement('div'); c.className = 'note-col'; c.style.cssText = 'position:absolute;top:56px;bottom:84px;' + (isLeft ? 'left:' : 'right:') + (isLeft ? off : off + floatLayer.clientWidth - vw) + 'px;width:' + cw + 'px;display:flex;flex-direction:column;gap:22px;overflow-y:auto;overflow-x:hidden;pointer-events:auto;padding:16px 8px;box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#5a443a66 transparent;overscroll-behavior:contain;'; floatLayer.appendChild(c); return c; };
         const cols = [mk(true), mk(false)];
         entries.slice(0, 80).forEach((n, i) => {
           const rot = tilts[i % tilts.length], txt = String(n.text || '');
@@ -1620,7 +1634,7 @@ $("saveBtn").onclick = async () => {
     };
 
     window.addEventListener('resize', () => renderFloatingStickies(cachedEntries));
-    let lastView = null; setInterval(() => { const v = curDay(); if (v !== lastView) { lastView = v; renderFloatingStickies(cachedEntries); } }, 300);
+    let lastView = null; setInterval(() => { const v = curDay(); if (v !== lastView) { lastView = v; document.body.classList.toggle('day-view', !!v); renderFloatingStickies(cachedEntries); setTimeout(() => renderFloatingStickies(cachedEntries), 600); } }, 300);
     loadNotes();
   })();
 </script><div id="floating-notes-layer" style="position: fixed; inset: 0px; pointer-events: none; z-index: 20; overflow: hidden;"><div style="position: absolute; top: 10%; left: 18px; width: 155px; background: rgb(255, 249, 214); color: rgb(74, 59, 50); border: 1.5px solid rgb(90, 68, 58); border-radius: 6px 10px 8px 12px; padding: 12px 11px 10px; font-size: 13px; line-height: 1.3; box-shadow: rgba(60, 40, 20, 0.22) 2px 4px 10px; transform: rotate(-3deg); pointer-events: auto; cursor: pointer; transition: transform 0.2s; touch-action: none;"><div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div class="pn-txt" style="max-height:84px;overflow-y:auto;overscroll-behavior:contain;word-break:break-word;touch-action:pan-y;scrollbar-width:thin;padding-right:3px;">idk test</div><div style="font-size:11px;opacity:.65;margin-top:6px;text-align:right;">— anon</div></div><div style="position: absolute; top: 10%; right: 18px; width: 155px; background: rgb(255, 253, 247); color: rgb(74, 59, 50); border: 1.5px solid rgb(90, 68, 58); border-radius: 6px 10px 8px 12px; padding: 12px 11px 10px; font-size: 13px; line-height: 1.3; box-shadow: rgba(60, 40, 20, 0.22) 2px 4px 10px; transform: rotate(2.5deg); pointer-events: auto; cursor: pointer; transition: transform 0.2s; touch-action: none;"><div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div class="pn-txt" style="max-height:84px;overflow-y:auto;overscroll-behavior:contain;word-break:break-word;touch-action:pan-y;scrollbar-width:thin;padding-right:3px;">hiiii</div><div style="font-size:11px;opacity:.65;margin-top:6px;text-align:right;">— anon</div></div><div style="position: absolute; top: 31%; left: 34px; width: 155px; background: rgb(252, 232, 230); color: rgb(74, 59, 50); border: 1.5px solid rgb(90, 68, 58); border-radius: 6px 10px 8px 12px; padding: 12px 11px 10px; font-size: 13px; line-height: 1.3; box-shadow: rgba(60, 40, 20, 0.22) 2px 4px 10px; transform: rotate(-2deg); pointer-events: auto; cursor: pointer; transition: transform 0.2s; touch-action: none;"><div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div class="pn-txt" style="max-height:84px;overflow-y:auto;overscroll-behavior:contain;word-break:break-word;touch-action:pan-y;scrollbar-width:thin;padding-right:3px;">boo</div><div style="font-size:11px;opacity:.65;margin-top:6px;text-align:right;">— anon</div></div><div style="position: absolute; top: 31%; right: 34px; width: 155px; background: rgb(238, 246, 238); color: rgb(74, 59, 50); border: 1.5px solid rgb(90, 68, 58); border-radius: 6px 10px 8px 12px; padding: 12px 11px 10px; font-size: 13px; line-height: 1.3; box-shadow: rgba(60, 40, 20, 0.22) 2px 4px 10px; transform: rotate(3deg); pointer-events: auto; cursor: pointer; transition: transform 0.2s; touch-action: none;"><div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div class="pn-txt" style="max-height:84px;overflow-y:auto;overscroll-behavior:contain;word-break:break-word;touch-action:pan-y;scrollbar-width:thin;padding-right:3px;">YO</div><div style="font-size:11px;opacity:.65;margin-top:6px;text-align:right;">— HIII</div></div></div><button id="guestbook-btn" style="position: fixed; bottom: 18px; right: 18px; z-index: 9990; background: rgb(255, 253, 247); color: rgb(74, 59, 50); border: 2px dashed rgb(200, 184, 166); border-radius: 999px; font-family: inherit; font-size: 14px; padding: 10px 18px; cursor: pointer; box-shadow: rgba(74, 59, 50, 0.18) 0px 6px 18px;">✎ notes · 4</button><div id="guestbook-modal" style="position: fixed; inset: 0px; z-index: 99998; background: rgba(74, 59, 50, 0.35); backdrop-filter: blur(2px); display: none; align-items: center; justify-content: center; padding: 20px; font-family: inherit; color: rgb(74, 59, 50);"><div style="max-width:460px;width:100%;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;background:#fffdf7;border:2px dashed #c8b8a6;border-radius:22px;padding:24px;box-shadow:0 14px 36px rgba(74,59,50,.16);display:flex;flex-direction:column;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong style="font-size:18px;">✎ anonymous notes</strong><button id="close-notes-btn" style="font-size:20px;background:none;border:none;cursor:pointer;color:#4a3b32;">✕</button></div><div class="gb-intro" style="font-size:13px;opacity:.75;margin-bottom:12px;">leave a thought below — it will pin onto the board! <a href="#" id="restore-notes" style="color:#4a3b32;margin-left:6px;white-space:nowrap;">↺ bring back floating notes</a></div><input id="note-name" placeholder="nickname (optional, defaults to anon)" maxlength="30" style="flex:none;font-size:16px;width:100%;box-sizing:border-box;padding:9px 12px;margin-bottom:8px;border:1.5px dashed #c8b8a6;border-radius:12px;background:#fdfaf2;font-family:inherit;font-size:13.5px;color:#4a3b32;outline:none;"><textarea id="note-text" rows="5" placeholder="write something..." maxlength="1000" style="flex:none;min-height:120px;width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:10px;border:1.5px dashed #c8b8a6;border-radius:12px;background:#fdfaf2;font-family:inherit;font-size:16px;color:#4a3b32;resize:vertical;outline:none;"></textarea><button id="send-note-btn" style="background:#4a3b32;color:#fdfaf2;border:none;padding:10px 20px;border-radius:999px;font-size:14px;font-family:inherit;cursor:pointer;align-self:flex-end;margin-bottom:16px;flex:none;">pin note →</button><div id="notes-list" style="overflow-y:auto;flex:1 1 auto;min-height:110px;border-top:1.5px dashed #e5dec9;padding-top:14px;display:flex;flex-direction:column;gap:10px;text-align:left;font-size:13.5px;"><div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>anon</strong> · 29 Nov</div><div style="line-height:1.5;white-space:pre-wrap;">idk test</div></div><div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>anon</strong> · 29 Nov</div><div style="line-height:1.5;white-space:pre-wrap;">hiiii</div></div><div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>anon</strong> · 29 Nov</div><div style="line-height:1.5;white-space:pre-wrap;">boo</div></div><div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>HIII</strong> · 29 Nov</div><div style="line-height:1.5;white-space:pre-wrap;">YO</div></div></div></div></div>
@@ -2319,6 +2333,7 @@ $("saveBtn").onclick = async () => {
 <style id="edit-hide-css">body.is-editing-day #floating-notes-layer,body.is-editing-day #gbScope{display:none!important}</style>
 <script id="edit-hide">(function(){function t(){var ov=document.getElementById("ov"),eb=document.getElementById("editBtn");var ed=!!(ov&&ov.classList.contains("on")&&eb&&/done/i.test(eb.textContent));document.body.classList.toggle("is-editing-day",ed)}setInterval(t,250);t()})();</script>
 <style id="layout-fix">
+body.day-view :is(#gbScope,#a2hsBtn,#a2hsPill,#thBtn,#thPanel){display:none!important}
 #guestbook-modal.gb-thread :is(.gb-intro,#note-name,#note-day-label,#note-day,#note-text,#send-note-btn,.gb-nonotif){display:none!important}
 @media (max-width:700px){
   :root{--bb:max(14px,env(safe-area-inset-bottom))}
