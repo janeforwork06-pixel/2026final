@@ -538,7 +538,7 @@ function card(it,i,jan){
     b.appendChild(editPreview);
   }
   if(it.previewCaption)b.title=it.previewCaption; else if(it.text)b.title=it.text;
-  b.onclick=()=>{ un?openItem(it):alert("shh! "+it.title+" opens at midnight ✨"); };
+  b.onclick=()=>{ un?openItem(it):window.softToast("shh! "+it.title+" opens at midnight ✨"); };
   return b;
 }
 function render(){
@@ -2113,4 +2113,6 @@ $("saveBtn").onclick = async () => {
  window.addEventListener("load",run);setTimeout(run,300);run();
 })();
 </script>
+<style>#softToast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,16px);z-index:99990;max-width:86vw;background:#fffdf7;color:#4a3b32;border:2px dashed #c8b8a6;border-radius:18px;padding:11px 20px;font-family:inherit;font-size:15px;text-align:center;box-shadow:0 8px 22px rgba(74,59,50,.25);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}#softToast.on{opacity:1;transform:translate(-50%,0)}</style>
+<script id="soft-toast-js">(function(){var t=document.getElementById("softToast");if(t)t.remove();t=document.createElement("div");t.id="softToast";document.body.appendChild(t);var h;window.softToast=function(m){t.textContent=m;t.classList.add("on");clearTimeout(h);h=setTimeout(function(){t.classList.remove("on")},2400)};})();</script>
 </body></html>
