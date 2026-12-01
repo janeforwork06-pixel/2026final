@@ -1444,7 +1444,7 @@ $("saveBtn").onclick = async () => {
       if (sb) {
         const k = sb.getAttribute('data-send'), box = sb.closest('[data-form]'), ta = box.querySelector('[data-rtext]'), nm = box.querySelector('[data-rname]');
         const text = ta.value.trim(); if (!text) return;
-        let name = IS_OWNER ? 'Your Teacher' : ((nm && nm.value.trim()) || 'anon');
+        let name = IS_OWNER ? 'apparently my name is "Cher"' : ((nm && nm.value.trim()) || 'anon');
         if (!IS_OWNER && /teacher/i.test(name)) name = 'anon';
         sb.disabled = true; sb.textContent = 'sending...';
         const now = new Date().toLocaleDateString('en-SG', { day: 'numeric', month: 'short' });
@@ -1452,10 +1452,15 @@ $("saveBtn").onclick = async () => {
         loadNotes();
       }
     });
+    const scopeBtn = document.createElement('button'); scopeBtn.id = 'gbScope';
+    const scopeLabel = () => { scopeBtn.textContent = gbScope() === 'all' ? '👁 all notes' : '👁 this page only'; };
+    scopeBtn.style.cssText = 'position:fixed;bottom:18px;right:142px;z-index:9990;background:#fffdf7;color:#4a3b32;border:2px dashed #c8b8a6;border-radius:999px;font-family:inherit;font-size:13px;padding:9px 14px;cursor:pointer;box-shadow:0 6px 18px rgba(74,59,50,.18);';
+    scopeLabel(); document.body.appendChild(scopeBtn);
+    scopeBtn.onclick = () => { try { localStorage.setItem('gb-scope', gbScope() === 'all' ? 'page' : 'all'); } catch (_) {} scopeLabel(); renderFloatingStickies(cachedEntries); };
     if (IS_OWNER) {
       ['note-day', 'note-day-label', 'note-name', 'note-text', 'send-note-btn'].forEach(id => { const x = document.getElementById(id); if (x) x.style.display = 'none'; });
       const rl = document.getElementById('restore-notes');
-      if (rl && rl.parentNode) rl.parentNode.innerHTML = 'edit view: you can reply here as ' + CROWN_SVG + ' <b>Your Teacher</b>. <a href="#" id="restore-notes" style="color:#4a3b32;margin-left:6px;white-space:nowrap;">↺ bring back floating notes</a>';
+      if (rl && rl.parentNode) rl.parentNode.innerHTML = 'edit view: you can reply here as ' + CROWN_SVG + ' <b>apparently my name is "Cher"</b>. <a href="#" id="restore-notes" style="color:#4a3b32;margin-left:6px;white-space:nowrap;">↺ bring back floating notes</a>';
     }
     dedupe(); document.addEventListener('DOMContentLoaded', dedupe); window.addEventListener('load', dedupe);
 
@@ -1464,6 +1469,7 @@ $("saveBtn").onclick = async () => {
 
     const curDay = () => { try { const ov = document.getElementById('ov'); return (ov && ov.classList.contains('on') && active) ? active.id : ''; } catch (e) { return ''; } };
     const allDays = () => ((typeof state !== 'undefined' && state.notes) || []).concat((typeof state !== 'undefined' && state.jan1) ? [state.jan1] : []);
+    function gbScope() { try { return localStorage.getItem('gb-scope') || 'page'; } catch (e) { return 'page'; } }
     const dayIds = () => [''].concat(allDays().map(x => x.id));
     const normDay = n => (n.day === undefined || n.day === null ? 'dec1' : (dayIds().indexOf(n.day) > -1 ? n.day : ''));
     const dayTitle = id => { if (!id) return 'general (main page)'; const f = allDays().find(x => x.id === id); return f ? (f.title || id) : id; };
@@ -1489,7 +1495,7 @@ $("saveBtn").onclick = async () => {
       floatLayer.innerHTML = '';
       if (!entries.length) return;
       btn.innerHTML = '✎ notes · ' + entries.length;
-      entries = entries.filter(n => !isGone(n)).filter(n => normDay(n) === curDay());
+      entries = entries.filter(n => !isGone(n)).filter(n => gbScope() === 'all' || normDay(n) === curDay());
       if (window.innerWidth < 1000) {
         floatLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden;';
         entries.slice(0, 8).forEach((n, i) => {
@@ -1503,17 +1509,21 @@ $("saveBtn").onclick = async () => {
         });
       } else {
         floatLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden;';
-        const mk = side => { const c = document.createElement('div'); c.style.cssText = 'position:absolute;top:60px;bottom:80px;' + side + ':12px;width:180px;display:flex;flex-direction:column;gap:22px;overflow:hidden;pointer-events:none;padding:10px 6px;box-sizing:border-box;'; floatLayer.appendChild(c); return c; };
-        const cols = [mk('left'), mk('right')];
-        entries.slice(0, 8).forEach((n, i) => {
+        const side = Math.floor((window.innerWidth - 540) / 2) - 16;
+        const perSide = side >= 330 ? 2 : 1, cw = Math.max(120, Math.min(176, Math.floor((side - (perSide - 1) * 12) / perSide)));
+        const mk = (isLeft, ci) => { const c = document.createElement('div'); const off = 10 + ci * (cw + 12); c.style.cssText = 'position:absolute;top:56px;bottom:84px;' + (isLeft ? 'left:' : 'right:') + off + 'px;width:' + cw + 'px;display:flex;flex-direction:column;gap:18px;overflow:hidden;pointer-events:none;padding:10px 4px;box-sizing:border-box;'; floatLayer.appendChild(c); return c; };
+        const cols = []; for (let ci = 0; ci < perSide; ci++) { cols.push(mk(true, ci)); cols.push(mk(false, ci)); }
+        entries.slice(0, 60).forEach((n, i) => {
           const bg = colors[i % colors.length], rot = tilts[i % tilts.length], txt = String(n.text || '');
           const note = document.createElement('div');
-          note.style.cssText = 'position:relative;flex:none;width:100%;box-sizing:border-box;background:' + bg + ';color:#4a3b32;border:1.5px solid #5a443a;border-radius:6px 10px 8px 12px;padding:14px 11px 10px;font-size:13px;line-height:1.35;box-shadow:2px 4px 10px rgba(60,40,20,.22);transform:rotate(' + rot + 'deg);pointer-events:auto;cursor:pointer;';
-          note.innerHTML = '<div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div style="white-space:pre-wrap;word-break:break-word;">' + esc(txt.length > 420 ? txt.slice(0, 420).trimEnd() + '…' : txt) + '</div><div style="font-size:11px;opacity:.65;margin-top:6px;text-align:right;">— ' + esc(n.name || 'anon') + '</div>';
+          note.style.cssText = 'position:relative;flex:none;width:100%;box-sizing:border-box;background:' + bg + ';color:#4a3b32;border:1.5px solid #5a443a;border-radius:6px 10px 8px 12px;padding:13px 10px 9px;font-size:12.5px;line-height:1.35;box-shadow:2px 4px 10px rgba(60,40,20,.22);transform:rotate(' + rot + 'deg);pointer-events:auto;cursor:pointer;';
+          note.innerHTML = '<div style="position:absolute;top:-7px;left:50%;width:34px;height:12px;margin-left:-17px;background:rgba(255,217,125,.85);transform:rotate(-2deg);"></div><div style="white-space:pre-wrap;word-break:break-word;">' + esc(txt.length > 300 ? txt.slice(0, 300).trimEnd() + '…' : txt) + '</div><div style="font-size:11px;opacity:.65;margin-top:5px;text-align:right;">— ' + esc(n.name || 'anon') + (n.replies ? ' · 💬 ' + Object.keys(n.replies).length : '') + '</div>';
           swipeAway(note, n, rot);
-          cols[i % 2].appendChild(note);
+          cols[i % cols.length].appendChild(note);
         });
-        cols.forEach(c => { [...c.children].forEach(ch => { if (ch.offsetTop + ch.offsetHeight > c.clientHeight - 8) ch.style.display = 'none'; }); });
+        let hidden = Math.max(0, entries.length - 60);
+        cols.forEach(c => { [...c.children].forEach(ch => { if (ch.offsetTop + ch.offsetHeight > c.clientHeight - 8) { ch.style.display = 'none'; hidden++; } }); });
+        if (hidden) { const more = document.createElement('div'); more.textContent = '📌 +' + hidden + ' more · tap to see all'; more.style.cssText = 'position:absolute;left:50%;bottom:16px;transform:translateX(-50%);pointer-events:auto;cursor:pointer;background:#fffdf7;border:2px dashed #c8b8a6;border-radius:999px;padding:6px 14px;font-size:13px;color:#4a3b32;box-shadow:0 4px 12px rgba(74,59,50,.18);'; more.onclick = () => { modal.style.display = 'flex'; fillDays(true); loadNotes(); }; floatLayer.appendChild(more); }
       }
     }
 
@@ -1527,11 +1537,11 @@ $("saveBtn").onclick = async () => {
         cachedEntries = Object.keys(data).map(k => Object.assign({ _k: k }, data[k])).reverse();
         renderFloatingStickies(cachedEntries);
         const rep = r => r.admin
-          ? '<div style="margin:8px 0 0 12px;background:#fff1c9;border:2px solid #4a3b32;border-radius:12px;padding:8px 11px;box-shadow:2px 2px 0 #4a3b3233;"><div style="font-weight:bold;font-size:13px;display:flex;align-items:center;gap:6px;">' + CROWN_SVG + ' Your Teacher <span style="background:#4a3b32;color:#fdfaf2;font-size:10px;border-radius:999px;padding:1px 8px;letter-spacing:.5px;">teacher</span><span style="font-weight:normal;font-size:11.5px;opacity:.65;margin-left:auto;">' + esc(r.date || '') + '</span></div><div style="line-height:1.5;white-space:pre-wrap;margin-top:3px;">' + esc(r.text || '') + '</div></div>'
+          ? '<div style="margin:8px 0 0 12px;background:#fff1c9;border:2px solid #4a3b32;border-radius:12px;padding:8px 11px;box-shadow:2px 2px 0 #4a3b3233;"><div style="font-weight:bold;font-size:13px;display:flex;align-items:center;gap:6px;">' + CROWN_SVG + ' apparently my name is "Cher" <span style="background:#4a3b32;color:#fdfaf2;font-size:10px;border-radius:999px;padding:1px 8px;letter-spacing:.5px;">teacher</span><span style="font-weight:normal;font-size:11.5px;opacity:.65;margin-left:auto;">' + esc(r.date || '') + '</span></div><div style="line-height:1.5;white-space:pre-wrap;margin-top:3px;">' + esc(r.text || '') + '</div></div>'
           : '<div style="margin:8px 0 0 12px;background:#f5f0e6;border-left:3px solid #c8b8a6;border-radius:8px;padding:6px 10px;"><div style="font-size:12px;opacity:.65;"><strong>' + esc(r.name || 'anon') + '</strong> · ' + esc(r.date || '') + '</div><div style="line-height:1.45;white-space:pre-wrap;">' + esc(r.text || '') + '</div></div>';
         const card = n => '<div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>' + esc(n.name || 'anon') + '</strong> · ' + esc(n.date || '') + '</div><div style="line-height:1.5;white-space:pre-wrap;">' + esc(n.text || '') + '</div>'
           + Object.values(n.replies || {}).sort((a, b) => (a.ts || 0) - (b.ts || 0)).map(rep).join('')
-          + (n._k ? '<div style="margin-top:8px;"><a href="#" data-reply="' + esc(n._k) + '" style="font-size:12.5px;color:#4a3b32;">↩ reply</a></div><div data-form="' + esc(n._k) + '" style="display:none;margin-top:6px;">' + (IS_OWNER ? '' : '<input data-rname placeholder="nickname (optional)" maxlength="30" style="width:100%;box-sizing:border-box;padding:7px 10px;margin-bottom:5px;border:1.5px dashed #c8b8a6;border-radius:10px;background:#fff;font-family:inherit;font-size:16px;color:#4a3b32;">') + '<textarea data-rtext rows="3" maxlength="1000" placeholder="' + (IS_OWNER ? 'reply as Your Teacher…' : 'write a reply…') + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px dashed #c8b8a6;border-radius:10px;background:#fff;font-family:inherit;font-size:16px;color:#4a3b32;resize:vertical;"></textarea><div style="font-size:11.5px;opacity:.7;margin-top:4px;">🔔 no notifications, so check back later for replies.</div><div style="text-align:right;margin-top:5px;"><button data-send="' + esc(n._k) + '" style="background:#4a3b32;color:#fdfaf2;border:none;border-radius:999px;padding:7px 16px;font-family:inherit;font-size:13.5px;cursor:pointer;">' + (IS_OWNER ? 'reply as Your Teacher →' : 'reply →') + '</button></div></div>' : '')
+          + (n._k ? '<div style="margin-top:8px;"><a href="#" data-reply="' + esc(n._k) + '" style="font-size:12.5px;color:#4a3b32;">↩ reply</a></div><div data-form="' + esc(n._k) + '" style="display:none;margin-top:6px;">' + (IS_OWNER ? '' : '<input data-rname placeholder="nickname (optional)" maxlength="30" style="width:100%;box-sizing:border-box;padding:7px 10px;margin-bottom:5px;border:1.5px dashed #c8b8a6;border-radius:10px;background:#fff;font-family:inherit;font-size:16px;color:#4a3b32;">') + '<textarea data-rtext rows="3" maxlength="1000" placeholder="' + (IS_OWNER ? 'reply as apparently my name is "Cher"…' : 'write a reply…') + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px dashed #c8b8a6;border-radius:10px;background:#fff;font-family:inherit;font-size:16px;color:#4a3b32;resize:vertical;"></textarea><div style="font-size:11.5px;opacity:.7;margin-top:4px;">🔔 no notifications, so check back later for replies.</div><div style="text-align:right;margin-top:5px;"><button data-send="' + esc(n._k) + '" style="background:#4a3b32;color:#fdfaf2;border:none;border-radius:999px;padding:7px 16px;font-family:inherit;font-size:13.5px;cursor:pointer;">' + (IS_OWNER ? 'reply as apparently my name is "Cher" →' : 'reply →') + '</button></div></div>' : '')
           + '</div>';
         list.innerHTML = dayIds().map(id => { const g = cachedEntries.filter(n => normDay(n) === id); return g.length ? '<div style="font-weight:bold;font-size:13.5px;margin:6px 0 -2px;opacity:.85;">📌 ' + esc(dayTitle(id)) + ' · ' + g.length + '</div>' + g.map(card).join('') : ''; }).join('');
       } catch (e) { list.innerHTML = '<div style="opacity:.6;text-align:center;">could not load notes right now.</div>'; }
@@ -2249,4 +2259,6 @@ $("saveBtn").onclick = async () => {
  setInterval(function(){var ov=document.getElementById("ov");btn.style.display=(ov&&ov.classList.contains("on"))?"none":""},400);
 })();
 </script>
+<style id="edit-hide-css">body.is-editing-day #floating-notes-layer,body.is-editing-day #gbScope{display:none!important}</style>
+<script id="edit-hide">(function(){function t(){var ov=document.getElementById("ov"),eb=document.getElementById("editBtn");var ed=!!(ov&&ov.classList.contains("on")&&eb&&/done/i.test(eb.textContent));document.body.classList.toggle("is-editing-day",ed)}setInterval(t,250);t()})();</script>
 </body></html>
