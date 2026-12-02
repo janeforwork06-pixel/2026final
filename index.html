@@ -1439,6 +1439,10 @@ $("saveBtn").onclick = async () => {
     modal.addEventListener('click', e => { if (e.target && e.target.id === 'restore-notes') { e.preventDefault(); try { Object.keys(sessionStorage).filter(k => k.indexOf('gone:') === 0).forEach(k => sessionStorage.removeItem(k)); Object.keys(localStorage).filter(k => k.indexOf('gone:') === 0).forEach(k => localStorage.removeItem(k)); } catch (_) {} renderFloatingStickies(cachedEntries); modal.style.display = 'none'; } });
     modal.addEventListener('click', async e => {
       if (e.target.closest && e.target.closest('[data-allnotes]')) { e.preventDefault(); openNote(null); return; }
+      const tg = e.target.closest && e.target.closest('[data-toggle]');
+      if (tg) { e.preventDefault(); const box = tg.nextElementSibling, show = box.style.display === 'none'; box.style.display = show ? 'block' : 'none'; const c = tg.getAttribute('data-n'); tg.textContent = (show ? '▴ hide ' : '▾ show ') + c + (c > 1 ? ' replies' : ' reply'); return; }
+      if (e.target.closest && e.target.closest('[data-sort]')) { e.preventDefault(); sortNewest = !sortNewest; loadNotes(); return; }
+      if (e.target.closest && e.target.closest('[data-allreps]')) { e.preventDefault(); repsOpen = !repsOpen; loadNotes(); return; }
       const a = e.target.closest && e.target.closest('[data-reply]');
       if (a) { e.preventDefault(); const f = modal.querySelector('[data-form="' + a.getAttribute('data-reply') + '"]'); if (f) f.style.display = f.style.display === 'none' ? 'block' : 'none'; return; }
       const sb = e.target.closest && e.target.closest('[data-send]');
@@ -1502,7 +1506,7 @@ $("saveBtn").onclick = async () => {
       note.addEventListener('pointercancel', () => { down=false; moved=false; settle(); }); // browser took over for scrolling: just reset
       note.onclick = null; note.style.touchAction = 'pan-y';
     }
-    let stripOpen = true, focusKey = null;
+    let stripOpen = true, focusKey = null, sortNewest = true, repsOpen = false;
     function openNote(k) {
       focusKey = k || null;
       modal.classList.toggle('gb-thread', !!focusKey);
@@ -1603,7 +1607,7 @@ $("saveBtn").onclick = async () => {
           ? '<div style="margin:8px 0 0 12px;background:#fff1c9;border:2px solid #4a3b32;border-radius:12px;padding:8px 11px;box-shadow:2px 2px 0 #4a3b3233;"><div style="font-weight:bold;font-size:13px;display:flex;align-items:center;gap:6px;">' + CROWN_SVG + ' apparently my name is "Cher" <span style="background:#4a3b32;color:#fdfaf2;font-size:10px;border-radius:999px;padding:1px 8px;letter-spacing:.5px;">teacher</span><span style="font-weight:normal;font-size:11.5px;opacity:.65;margin-left:auto;">' + esc(r.date || '') + '</span></div><div style="line-height:1.5;white-space:pre-wrap;margin-top:3px;">' + esc(r.text || '') + '</div></div>'
           : '<div style="margin:8px 0 0 12px;background:#f5f0e6;border-left:3px solid #c8b8a6;border-radius:8px;padding:6px 10px;"><div style="font-size:12px;opacity:.65;"><strong>' + esc(r.name || 'anon') + '</strong> · ' + esc(r.date || '') + '</div><div style="line-height:1.45;white-space:pre-wrap;">' + esc(r.text || '') + '</div></div>';
         const card = n => '<div style="background:#fdfaf2;border:1px solid #e5dec9;border-radius:12px;padding:10px 12px;"><div style="font-size:12px;opacity:.65;margin-bottom:4px;"><strong>' + esc(n.name || 'anon') + '</strong> · ' + esc(n.date || '') + '</div><div style="line-height:1.5;white-space:pre-wrap;">' + esc(n.text || '') + '</div>'
-          + Object.values(n.replies || {}).sort((a, b) => (a.ts || 0) - (b.ts || 0)).map(rep).join('')
+          + (() => { const rs = Object.values(n.replies || {}).sort((a, b) => (a.ts || 0) - (b.ts || 0)); if (!rs.length) return ''; const o = repsOpen || focusKey === n._k; return '<a href="#" data-toggle data-n="' + rs.length + '" style="display:inline-block;margin-top:8px;border:1.5px dashed #c8b8a6;border-radius:999px;padding:3px 12px;font-size:12.5px;color:#4a3b32;text-decoration:none;">' + (o ? '▴ hide ' : '▾ show ') + rs.length + (rs.length > 1 ? ' replies' : ' reply') + '</a><div data-replies style="display:' + (o ? 'block' : 'none') + ';">' + rs.map(rep).join('') + '</div>'; })()
           + (n._k ? '<div style="margin-top:8px;"><a href="#" data-reply="' + esc(n._k) + '" style="font-size:12.5px;color:#4a3b32;">↩ reply</a></div><div data-form="' + esc(n._k) + '" style="display:none;margin-top:6px;">' + (IS_OWNER ? '' : '<input data-rname placeholder="nickname (optional)" maxlength="30" style="width:100%;box-sizing:border-box;padding:7px 10px;margin-bottom:5px;border:1.5px dashed #c8b8a6;border-radius:10px;background:#fff;font-family:inherit;font-size:16px;color:#4a3b32;">') + '<textarea data-rtext rows="3" maxlength="1000" placeholder="' + (IS_OWNER ? 'reply as apparently my name is "Cher"…' : 'write a reply…') + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px dashed #c8b8a6;border-radius:10px;background:#fff;font-family:inherit;font-size:16px;color:#4a3b32;resize:vertical;"></textarea><div style="font-size:11.5px;opacity:.7;margin-top:4px;">🔔 no notifications, so check back later for replies.</div><div style="text-align:right;margin-top:5px;"><button data-send="' + esc(n._k) + '" style="background:#4a3b32;color:#fdfaf2;border:none;border-radius:999px;padding:7px 16px;font-family:inherit;font-size:13.5px;cursor:pointer;">' + (IS_OWNER ? 'reply as apparently my name is "Cher" →' : 'reply →') + '</button></div></div>' : '')
           + '</div>';
         const one = focusKey && cachedEntries.find(n => n._k === focusKey);
@@ -1614,7 +1618,8 @@ $("saveBtn").onclick = async () => {
           return;
         }
         modal.classList.remove('gb-thread');
-        list.innerHTML = dayIds().map(id => { const g = cachedEntries.filter(n => normDay(n) === id); return g.length ? '<div style="font-weight:bold;font-size:13.5px;margin:6px 0 -2px;opacity:.85;">📌 ' + esc(dayTitle(id)) + ' · ' + g.length + '</div>' + g.map(card).join('') : ''; }).join('');
+        const bar = '<div style="display:flex;gap:8px;flex-wrap:wrap;"><a href="#" data-sort style="border:1.5px dashed #c8b8a6;border-radius:999px;padding:4px 12px;font-size:12.5px;color:#4a3b32;text-decoration:none;">⇅ ' + (sortNewest ? 'newest first' : 'oldest first') + '</a><a href="#" data-allreps style="border:1.5px dashed #c8b8a6;border-radius:999px;padding:4px 12px;font-size:12.5px;color:#4a3b32;text-decoration:none;">💬 ' + (repsOpen ? 'hide all replies' : 'show all replies') + '</a></div>';
+        list.innerHTML = bar + (sortNewest ? dayIds().slice().reverse() : dayIds()).map(id => { let g = cachedEntries.filter(n => normDay(n) === id); if (!sortNewest) g = g.slice().reverse(); return g.length ? '<div style="font-weight:bold;font-size:13.5px;margin:6px 0 -2px;opacity:.85;">📌 ' + esc(dayTitle(id)) + ' · ' + g.length + '</div>' + g.map(card).join('') : ''; }).join('');
       } catch (e) { list.innerHTML = '<div style="opacity:.6;text-align:center;">could not load notes right now.</div>'; }
     }
 
