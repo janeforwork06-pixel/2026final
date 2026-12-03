@@ -1356,9 +1356,11 @@ $("saveBtn").onclick = async () => {
 
     const hideControls = () => {
       document.querySelectorAll('button, a, span, div').forEach(el => {
+        if (el.closest('#floating-notes-layer, #guestbook-modal')) return;
         if (el.children.length === 0 && /(preview|save copy|edit|live date lock)/i.test(el.textContent.trim())) {
           if (el.previousSibling && el.previousSibling.textContent.includes('·')) {
-            el.previousSibling.textContent = el.previousSibling.textContent.replace(/·\s*$/, '');
+            const pt = el.previousSibling.textContent, nt = pt.replace(/·\s*$/, '');
+            if (nt !== pt) el.previousSibling.textContent = nt;
           }
           el.style.setProperty('display', 'none', 'important');
         }
@@ -1400,7 +1402,7 @@ $("saveBtn").onclick = async () => {
 
 <script id="custom-addon-2">
   (function() {
-    const DB_URL = "https://invalid.invalid/notes.json";
+    const DB_URL = "https://sum-up-2026-default-rtdb.asia-southeast1.firebasedatabase.app/notes.json";
     const colors = ['#fff9d6', '#fffdf7', '#fce8e6', '#eef6ee', '#f3effb'];
     const tilts = [-3, 2.5, -2, 3, -2.5, 2];
     const IS_OWNER = (location.protocol === 'file:' || location.search.indexOf('edit=1') > -1) && location.search.indexOf('preview=1') < 0;
